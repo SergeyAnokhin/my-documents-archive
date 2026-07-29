@@ -12,6 +12,7 @@ Base URL: `http://localhost:8000`
 | GET | `/api/documents/{id}` | Get single document |
 | DELETE | `/api/documents/{id}` | **Hard-deletes** the document: removes the source file from disk, its thumbnail, its ChromaDB embedding, and the DB row |
 | PATCH | `/api/documents/{id}/tags` | Replace tags (body: `string[]`) |
+| PATCH | `/api/documents/{id}/date` | Set the document date (body: `{date}`). `date: null` re-infers it from the file path/ctime via `storage.infer_document_date()` |
 | PATCH | `/api/documents/{id}/type` | Manually set document type (body: `{document_type: string}`). Sets `manually_classified=true` — batch jobs won't override it. |
 | GET | `/api/documents/{id}/download` | Download original file (FileResponse). `?inline=1` serves it inline (used by the OCR Lab to embed PDFs/images) |
 
@@ -88,7 +89,14 @@ Response: `{items: SearchResult[], total, page, page_size, mode}` where `SearchR
 | GET | `/api/admin/providers` | List AI providers |
 | POST | `/api/admin/providers` | Add provider `{name, provider_type, api_key, base_url?, model?}` |
 | PATCH | `/api/admin/providers/{id}/toggle` | Enable/disable provider |
+| PATCH | `/api/admin/providers/{id}/order` | Set `sort_order` (body: `{sort_order}`) — provider priority within its section |
+| PATCH | `/api/admin/providers/{id}/model` | Switch the model (body: `{model}`). Also regenerates `name` as `provider_type/model`, preserving any trailing `[key_label]` |
+| PATCH | `/api/admin/providers/{id}/settings` | **Replaces** `extra_params` wholesale (body: arbitrary dict, e.g. `image_policy`, `temperature`, `capabilities`). Null/empty values are stripped |
+| POST | `/api/admin/providers/{id}/models` | List models available to an existing provider, using its stored API key |
+| POST | `/api/admin/providers/models` | List models for credentials not yet saved. Body: `{provider_type, api_key, base_url?}` — powers the add-provider form |
 | DELETE | `/api/admin/providers/{id}` | Remove provider |
+| GET | `/api/admin/arena-ratings` | Cached LM Arena star ratings `{model_id: {text, vision}}` (0–5), shown in the model picker |
+| POST | `/api/admin/arena-ratings/refresh` | Re-fetch the LM Arena leaderboard and update the cache. Returns `{updated, ratings}` |
 | GET | `/api/admin/providers/export` | Full provider config incl. **API keys**: `{version, providers:[…]}` (backup/migrate) |
 | POST | `/api/admin/providers/import` | Restore providers. Body: `{providers, replace}` — `replace:true` wipes existing first, else appends |
 | GET | `/api/admin/usage` | Recent usage-ledger rows. Params: `usage_type?`, `provider_type?`, `since?`, `until?`, `limit` (default 200). See [ai-usage.md](ai-usage.md) |
@@ -97,6 +105,9 @@ Response: `{items: SearchResult[], total, page, page_size, mode}` where `SearchR
 | DELETE | `/api/admin/usage` | Clear the usage ledger |
 | GET | `/api/admin/settings` | Get all app settings `{key: value}` |
 | PATCH | `/api/admin/settings` | Upsert settings. Body: `{key: value, ...}`. Key: `enable_ai_vision` (`"true"`/`"false"`) |
+| GET | `/api/admin/type-icons` | Custom type → Lucide icon name map (`custom_type_icons`), consumed by `typeIcons.ts::setCustomTypeIcons` |
+| GET | `/api/admin/type-names` | Custom type multilingual labels `{slug: {en, fr, ru}}` (`custom_type_names`, written by recluster). `{}` when unset |
+| POST | `/api/admin/update-type-icons` | Ask the LLM for icons for every library type lacking one. Returns `{updated, icons}`. See `services/type_icon_suggestion.py` |
 | GET | `/api/admin/log` | Recent log entries. Param: `limit` (default 100). Each entry has a `level` (`trace|debug|info|warning|error`); the Log tab filters client-side by minimum severity |
 | GET | `/api/admin/backups` | List DB backup snapshots `[{name, size, modified}]`, newest first. Surfaced in the advanced-mode Backup tab |
 | POST | `/api/admin/backups` | Create a snapshot now (same rotation as the sidecar). Returns `{created}` |
@@ -157,16 +168,28 @@ Direct OCR/index and embedding-repair types remain legacy-compatible.
 | POST | `/api/indexing/reclassify/{id}` | Re-run AI Analysis only on one document (background); resets `manually_classified=false` |
 | POST | `/api/indexing/suggest-type/{id}` | Ask LLM to suggest top-3 types for this document. Returns `{suggestions: [{type, confidence, reason}], existing_types: string[]}`. Uses existing DB types as hints. |
 | GET | `/api/indexing/status` | `{total, pending, done, error}` — used by IndexingBadge |
+| POST | `/api/indexing/dispatch-quality` | Background-fix every document with one quality gap. Body: `{quality}` — `no_ocr` (full OCR+analysis), `no_embedding` (embed only), `no_analysis`/`no_summary`/`no_tags`/`no_category` (re-run analysis). Synchronous per-doc path; the `fix_quality` task is the batch equivalent |
 
 ## Lab (OCR calibration — ephemeral, see [lab-mode.md](lab-mode.md))
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/lab/methods` | `{ocr_methods[], worker_available}` — local engines + easyocr-worker reachability |
+| GET | `/api/lab/worker-status` | Live compute-worker health check `{worker_available, worker_reachable, worker_url}` (`methods` reports the cached view) |
 | POST | `/api/lab/ocr` | `{doc_id, method}` (`tesseract`\|`easyocr`) → `{method, text, ms}` |
 | POST | `/api/lab/vision` | `{doc_id, provider_id}` → `{provider_id, name, text, cost, ms}` (vision model as verbatim transcriber) |
 | POST | `/api/lab/analyze-text` | `{doc_id, provider_id, text}` → immediate metadata-only analysis with a text-capable model |
 | POST | `/api/lab/judge` | `{doc_id, provider_id, use_image, candidates[]}` → `{rankings[], best, summary, cost, ms}` (premium provider ranks transcriptions) |
+| POST | `/api/lab/save` | Persist a chosen transcription + extracted fields onto the document, then **re-embed** it (`indexer._run_embedding`) so search reflects the edit. `save_classification` also writes type/confidence and clears `manually_classified` |
+
+The three transform endpoints below are the only **destructive** Lab routes — they rewrite the
+source file on disk, unlike the ephemeral OCR/vision calls above.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/lab/{id}/image-info` | Source image dimensions/size, for sizing the crop UI. 404 if the file is missing on disk, 400 if unreadable |
+| POST | `/api/lab/{id}/preview-transform` | Render a crop/scale/quality/rotation preview **without touching the file**. Returns `{image_b64, width, height, file_size}` |
+| POST | `/api/lab/{id}/apply-transform` | **Overwrites the source file in place** with the transform, then refreshes `file_size`/`file_hash`/`updated_at` and regenerates the thumbnail. Returns `{ok, doc_id, width, height, file_size}` |
 
 ## Health
 
