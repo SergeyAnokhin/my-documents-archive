@@ -130,6 +130,8 @@ def get_candidate_counts(db: Session = Depends(get_db)):
     except Exception:
         embed_missing_count = None
 
+    find_duplicates_count = base.filter(Document.image_phash.is_(None)).count()
+
     return {
         "index_documents": base.filter(Document.analysis_status != "done").count(),
         "index_unindexed": pending,
@@ -144,6 +146,7 @@ def get_candidate_counts(db: Session = Depends(get_db)):
         "batch_analysis_gemini": batch_analysis_count,
         "cleanup_missing": None,
         "compress_images": None,
+        "find_duplicates": find_duplicates_count,
     }
 
 

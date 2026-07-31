@@ -12,6 +12,7 @@ import { HomePageToolbar } from "./home/HomePageToolbar";
 import { HomePageAIMode } from "./home/HomePageAIMode";
 import { HomePageResults } from "./home/HomePageResults";
 import { HomePageFolderResults } from "./home/HomePageFolderResults";
+import { HomePageDuplicatesResults } from "./home/HomePageDuplicatesResults";
 import "./HomePage.css";
 
 const GRID_SIZES: GridSize[] = ["sm", "md", "lg", "xl"];
@@ -58,6 +59,9 @@ export function HomePage() {
 
   // Viewer (regular search results)
   const [viewerIdx, setViewerIdx] = useState<number | null>(null);
+
+  // Viewer (duplicates view — single document, no prev/next)
+  const [dupViewerDoc, setDupViewerDoc] = useState<Document | null>(null);
 
   // Upload drawer
   const [showUpload, setShowUpload] = useState(false);
@@ -315,6 +319,7 @@ export function HomePage() {
       if (aiViewerIdx !== null) { setAiViewerIdx(null); return; }
       if (viewerIdx !== null)   { setViewerIdx(null);   return; }
       if (folderViewerIdx !== null) { setFolderViewerIdx(null); return; }
+      if (dupViewerDoc !== null) { setDupViewerDoc(null); return; }
       setQuery("");
     },
     "ArrowLeft":  () => {
@@ -330,6 +335,7 @@ export function HomePage() {
     "1":          () => { setLayoutMode("flat"); setViewMode("list"); },
     "2":          () => { setLayoutMode("flat"); setViewMode("grid"); },
     "3":          () => setLayoutMode("folders"),
+    "4":          () => setLayoutMode("duplicates"),
     "+":          () => cycleGridSize(),
     "-":          () => { const idx = GRID_SIZES.indexOf(gridSize); setGridSize(GRID_SIZES[Math.max(0, idx - 1)]); },
     "?":          () => setShowHelp(true),
@@ -380,6 +386,7 @@ export function HomePage() {
             viewMode={viewMode}
             onViewMode={(m) => { setLayoutMode("flat"); setViewMode(m); }}
             onFolderMode={() => setLayoutMode("folders")}
+            onDuplicatesMode={() => setLayoutMode("duplicates")}
             gridSize={gridSize}
             onCycleGridSize={cycleGridSize}
           />
@@ -437,6 +444,11 @@ export function HomePage() {
             onCategoryClick={handleCategoryFilter}
           />
         )}
+
+        {/* ── Duplicates view ── */}
+        {mode !== "ask" && layoutMode === "duplicates" && (
+          <HomePageDuplicatesResults onOpen={(doc) => setDupViewerDoc(doc)} />
+        )}
       </div>
 
       {/* Document viewer — regular results */}
@@ -476,6 +488,16 @@ export function HomePage() {
         hasPrev={folderViewerIdx !== null && folderViewerIdx > 0}
         hasNext={folderViewerIdx !== null && folderViewerIdx < flatTreeDocs.length - 1}
         isEmbedded={folderViewerDoc ? embeddedIds.has(folderViewerDoc.id) : undefined}
+        onTagClick={handleTagSearch}
+        onCategoryClick={handleCategoryFilter}
+        onDirectoryClick={handleDirectoryFilter}
+      />
+
+      {/* Document viewer — duplicates view */}
+      <DocumentViewer
+        doc={dupViewerDoc}
+        onClose={() => setDupViewerDoc(null)}
+        isEmbedded={dupViewerDoc ? embeddedIds.has(dupViewerDoc.id) : undefined}
         onTagClick={handleTagSearch}
         onCategoryClick={handleCategoryFilter}
         onDirectoryClick={handleDirectoryFilter}

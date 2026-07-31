@@ -97,3 +97,4 @@ Database travels with the documents — both are in the same backed-up directory
 | 7 | External OCR worker (compute/) | ✅ Scaffolded |
 | 8 | OCR Lab (`/lab/:id`): compare Tesseract / EasyOCR / vision models; premium AI judge ranks transcriptions | ✅ Done |
 | 9 | Smart classification: expanded 30-type taxonomy, `unclassified` state, confidence tracking, per-doc LLM type picker, batch "classify unclassified" button | ✅ Done |
+| 10 | Duplicate detection: first-page perceptual hash + text-embedding scoring, `find_duplicates` task, Duplicates view with Ctrl+click quick-delete — see [duplicates.md](duplicates.md) | ✅ Done |

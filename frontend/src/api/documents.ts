@@ -2,6 +2,7 @@ import { api } from "./client";
 import type {
   Document,
   DocumentList,
+  DuplicatePairList,
   FolderTreeNode,
   SearchResponse,
   AIAnswerResponse,
@@ -54,6 +55,14 @@ export const updateTags = (id: number, tags: string[]) =>
 export const fetchTags = () => api.get<string[]>("/documents/tags");
 
 export const getFolderTree = () => api.get<FolderTreeNode>("/documents/tree");
+
+export const listDuplicatePairs = (params: { minScore?: number; limit?: number; offset?: number } = {}) => {
+  const qs = new URLSearchParams();
+  if (params.minScore !== undefined) qs.set("min_score", String(params.minScore));
+  if (params.limit !== undefined) qs.set("limit", String(params.limit));
+  if (params.offset !== undefined) qs.set("offset", String(params.offset));
+  return api.get<DuplicatePairList>(`/documents/duplicates?${qs.toString()}`);
+};
 
 export const clearDocumentDate = (id: number) =>
   api.patch<Document>(`/documents/${id}/date`, { date: null });

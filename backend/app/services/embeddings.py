@@ -91,6 +91,29 @@ def collection_count() -> int:
         return 0
 
 
+def get_vectors(doc_ids: list[int]) -> dict[int, list[float]]:
+    """Return {doc_id: embedding vector} for the given ids that have an embedding.
+
+    Ids with no embedding are simply absent from the result. Used by duplicate
+    detection (services/duplicates.py) to compute pairwise cosine similarity
+    locally without a separate ANN query per pair.
+    """
+    if not doc_ids:
+        return {}
+    try:
+        got = _get_collection().get(ids=[str(i) for i in doc_ids], include=["embeddings"])
+        ids = got.get("ids", [])
+        vectors = got.get("embeddings")
+        if vectors is None:
+            vectors = []
+        # "v is not None" (not "if v"): each v is a numpy array once fetched,
+        # whose truthiness is ambiguous for more than one element.
+        return {int(i): v for i, v in zip(ids, vectors) if v is not None}
+    except Exception as e:
+        log.warning("Could not fetch vectors for %d doc(s): %s", len(doc_ids), e)
+        return {}
+
+
 def embedded_ids() -> set[int]:
     """Return the set of document IDs that currently have an embedding."""
     try:

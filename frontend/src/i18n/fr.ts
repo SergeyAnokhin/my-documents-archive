@@ -74,6 +74,7 @@ export const fr: Translations = {
   viewList: "Liste",
   viewGrid: "Grille",
   viewFolders: "Dossiers",
+  viewDuplicates: "Doublons",
 
   noSummary: "Document pas encore analysé",
   noDate: "Date inconnue",
@@ -473,6 +474,7 @@ export const fr: Translations = {
       fix_quality: "Corriger un manque de qualité",
       cleanup_missing: "Nettoyer les fichiers manquants",
       compress_images: "Compresser les images",
+      find_duplicates: "Trouver les doublons",
     },
     descriptions: {
       index_documents: "OCR paresseux et analyse des métadonnées avec estimation du coût",
@@ -487,6 +489,7 @@ export const fr: Translations = {
       fix_quality: "Traiter les documents avec un manque de qualité spécifique",
       cleanup_missing: "Supprimer de la BDD les entrées dont les fichiers n'existent plus",
       compress_images: "Redimensionner les grandes images sur le disque pour économiser de l'espace",
+      find_duplicates: "Compare la première page et le texte de chaque document pour trouver les doublons probables",
     },
     detailedDescriptions: {
       index_documents: "Réutilise le texte OCR existant et ignore les documents déjà analysés. Choisissez Mistral Batch, OCR local ou Gemini Batch en une passe. Gemini crée les métadonnées sans classifier.",
@@ -501,6 +504,7 @@ export const fr: Translations = {
       cleanup_missing: "Vérifie chaque enregistrement de la base de données et supprime en douceur (soft-delete) ceux dont les fichiers sont introuvables au chemin enregistré sur le disque. Les enregistrements supprimés en douceur sont masqués dans l'interface mais restent dans la base. À exécuter après la suppression manuelle de fichiers pour effacer les entrées 'fantômes'.",
       compress_images: "Redimensionne les fichiers images JPEG, PNG, TIFF et WebP sur le disque pour que le grand côté ne dépasse pas la limite configurée. Les fichiers déjà dans la limite sont ignorés. Les PDF ne sont pas affectés. Met à jour la taille et le hash dans la base après chaque redimensionnement.",
       fix_quality: "Traite uniquement les documents présentant un manque de qualité spécifique — OCR manquant, embedding absent, analyse manquante, résumé vide, tags absents, tags d'un seul caractere ou catégorie non définie. Créé automatiquement depuis le filtre Qualité dans la barre d'outils. Le nombre de candidats indique combien de documents seront traités.",
+      find_duplicates: "Calcule un hash perceptuel de la miniature de première page de chaque document (résistant aux différences de résolution/qualité de scan) et le compare à tous les autres documents, en utilisant aussi les embeddings de texte existants comme second signal de similarité. Le score combiné par paire est le plus élevé des deux — pas une moyenne — pour qu'un signal faible d'un côté ne masque jamais une forte correspondance de l'autre. Affiché dans la vue Doublons. Incrémental par défaut — seuls les nouveaux documents sont hashés et comparés ; activez « Recalcul forcé » pour tout recalculer.",
     },
     progress: "{{current}} / {{total}}",
     result: "Résultat",
@@ -549,6 +553,17 @@ export const fr: Translations = {
     indexPlanGeminiText: "{{count}} seront envoyés à Gemini en texte",
     indexPlanGeminiVision: "{{count}} seront envoyés à Gemini avec des pages",
     indexPlanCost: "Coût fournisseur estimé : ${{cost}}",
+  },
+
+  duplicates: {
+    empty: "Aucun doublon trouvé",
+    emptyHint: "Lancez une analyse pour trouver les documents dont la première page ou le texte se ressemblent",
+    scan: "Rechercher les doublons",
+    scanning: "Analyse…",
+    loadMore: "Voir plus",
+    deleteHint: "Ctrl+clic pour supprimer",
+    imageLabel: "Image",
+    textLabel: "Texte",
   },
 
   searchHistory: {

@@ -242,9 +242,25 @@ export interface FolderTreeNode {
 }
 
 export type ViewMode = "list" | "grid";
-export type LayoutMode = "flat" | "folders";
+export type LayoutMode = "flat" | "folders" | "duplicates";
 export type GridSize = "sm" | "md" | "lg" | "xl";
 export type SearchMode = "search" | "ask";
+
+// ── Duplicate detection ──────────────────────────────────────────────────────
+
+export interface DuplicatePair {
+  id: number;
+  doc_a: Document;
+  doc_b: Document;
+  image_score?: number | null;
+  text_score?: number | null;
+  combined_score: number;
+}
+
+export interface DuplicatePairList {
+  items: DuplicatePair[];
+  total: number;
+}
 
 // ── Tasks ─────────────────────────────────────────────────────────────────────
 
@@ -261,7 +277,8 @@ export type TaskType =
   | "embed_missing"
   | "fix_quality"
   | "cleanup_missing"
-  | "compress_images";
+  | "compress_images"
+  | "find_duplicates";
 
 export interface Task {
   id: number;

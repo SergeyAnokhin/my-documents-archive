@@ -1,4 +1,4 @@
-import { LayoutList, LayoutGrid, FolderTree, RefreshCw, Plus, ChevronDown, SendHorizonal, FolderOpen, Filter, X } from "lucide-react";
+import { LayoutList, LayoutGrid, FolderTree, Copy, RefreshCw, Plus, ChevronDown, SendHorizonal, FolderOpen, Filter, X } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { FilterDropdown } from "../../components/search/FilterDropdown";
 import { useT } from "../../i18n";
@@ -23,6 +23,7 @@ interface Props {
   viewMode: ViewMode;
   onViewMode: (mode: ViewMode) => void;
   onFolderMode: () => void;
+  onDuplicatesMode: () => void;
   gridSize: GridSize;
   onCycleGridSize: () => void;
 }
@@ -30,7 +31,7 @@ interface Props {
 export function HomePageToolbar({
   t, total, filterDirectory, onClearDirectory, filterCategory, onClearCategory,
   advancedMode, qualityCounts, filterQuality, onFilterQuality, onDispatch,
-  syncing, onSync, onToggleUpload, layoutMode, viewMode, onViewMode, onFolderMode, gridSize, onCycleGridSize,
+  syncing, onSync, onToggleUpload, layoutMode, viewMode, onViewMode, onFolderMode, onDuplicatesMode, gridSize, onCycleGridSize,
 }: Props) {
   return (
     <div className="home-toolbar">
@@ -124,6 +125,13 @@ export function HomePageToolbar({
             title={t.viewFolders}
           >
             <FolderTree size={16} />
+          </button>
+          <button
+            className={`view-btn${layoutMode === "duplicates" ? " active" : ""}`}
+            onClick={onDuplicatesMode}
+            title={t.viewDuplicates}
+          >
+            <Copy size={16} />
           </button>
           {layoutMode === "flat" && viewMode === "grid" && (
             <button className="view-btn" onClick={onCycleGridSize} title="Change grid size">

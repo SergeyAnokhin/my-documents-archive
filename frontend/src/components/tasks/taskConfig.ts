@@ -27,6 +27,7 @@ export const TASK_LABELS: Record<TaskType, string> = {
   fix_quality:             "FIX",
   cleanup_missing:         "CLEANUP",
   compress_images:         "COMPRESS",
+  find_duplicates:         "DUPLICATES",
 };
 
 export const PRIMARY_TYPES: TaskType[] = [
@@ -37,6 +38,7 @@ export const PRIMARY_TYPES: TaskType[] = [
   "recluster",
   "cleanup_missing",
   "compress_images",
+  "find_duplicates",
 ];
 
 export const LEGACY_TYPES: TaskType[] = [
@@ -77,7 +79,7 @@ export const BATCH_POLL_DEFAULTS: Record<string, number> = {
 export const TYPES_WITH_SCOPE: TaskType[] = ["batch_ocr_mistral", "batch_ocr_gemini"];
 
 // Tasks that expose a "force full recompute" checkbox.
-export const TYPES_WITH_FORCE: TaskType[] = ["embed_missing"];
+export const TYPES_WITH_FORCE: TaskType[] = ["embed_missing", "find_duplicates"];
 
 // External documentation links for task types that have official provider docs.
 export const TASK_DOC_URLS: Partial<Record<TaskType, string>> = {

@@ -6,8 +6,8 @@ from typing import Optional
 from pathlib import Path
 
 from ..database import get_db
-from ..models import Document
-from ..schemas import DocumentOut, DocumentList, FolderTreeNode, PatchTypeRequest, PatchDateRequest
+from ..models import Document, DocumentDuplicate
+from ..schemas import DocumentOut, DocumentList, DuplicatePairList, DuplicatePairOut, FolderTreeNode, PatchTypeRequest, PatchDateRequest
 from ..services.storage import infer_document_date
 from ..services.folder_tree import build_folder_tree
 
@@ -56,6 +56,47 @@ def get_folder_tree(db: Session = Depends(get_db)):
     return build_folder_tree(db)
 
 
+@router.get("/duplicates", response_model=DuplicatePairList)
+def list_duplicate_pairs(
+    min_score: float = Query(72.0, ge=0, le=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+):
+    """Candidate duplicate pairs, highest combined_score first.
+
+    Reads from the document_duplicates cache table populated by the
+    `find_duplicates` task — nothing is computed on the fly.
+    """
+    q = (
+        db.query(DocumentDuplicate)
+        .filter(DocumentDuplicate.combined_score >= min_score)
+        .order_by(DocumentDuplicate.combined_score.desc())
+    )
+    total = q.count()
+    rows = q.offset(offset).limit(limit).all()
+
+    doc_ids = {i for r in rows for i in (r.doc_id_a, r.doc_id_b)}
+    docs = {
+        d.id: d for d in
+        db.query(Document).filter(Document.id.in_(doc_ids), Document.is_deleted == False)
+    }
+    items = []
+    for r in rows:
+        doc_a, doc_b = docs.get(r.doc_id_a), docs.get(r.doc_id_b)
+        if not doc_a or not doc_b:
+            continue
+        items.append(DuplicatePairOut(
+            id=r.id,
+            doc_a=DocumentOut.model_validate(doc_a),
+            doc_b=DocumentOut.model_validate(doc_b),
+            image_score=r.image_score,
+            text_score=r.text_score,
+            combined_score=r.combined_score,
+        ))
+    return DuplicatePairList(items=items, total=total)
+
+
 @router.get("/tags", response_model=list[str])
 def list_tags(db: Session = Depends(get_db)):
     """Distinct tags across the whole library, for tag-input autocomplete."""
@@ -94,6 +135,10 @@ def delete_document(doc_id: int, db: Session = Depends(get_db)):
 
     from ..services.embeddings import delete_document as delete_embedding
     delete_embedding(doc_id)
+
+    db.query(DocumentDuplicate).filter(
+        or_(DocumentDuplicate.doc_id_a == doc_id, DocumentDuplicate.doc_id_b == doc_id)
+    ).delete()
 
     db.delete(doc)
     db.commit()

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, Float, JSON
+from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, Float, JSON, UniqueConstraint
 from sqlalchemy.sql import func
 from .database import Base
 
@@ -42,6 +42,11 @@ class Document(Base):
     # Thumbnail
     thumbnail_path = Column(String(1024), nullable=True)
 
+    # Perceptual hash (pHash, hex string) of the first-page thumbnail — used by
+    # duplicate detection (services/duplicates.py) to compare scans regardless
+    # of resolution/re-compression differences.
+    image_phash = Column(String(32), nullable=True)
+
     # Step statuses: "pending" | "done" | "skipped" | "error"
     ocr_status = Column(String(16), default="pending")
     vision_status = Column(String(16), default="pending")
@@ -63,6 +68,25 @@ class Document(Base):
     source = Column(String(16), default="sync")
 
     is_deleted = Column(Boolean, default=False)
+
+
+class DocumentDuplicate(Base):
+    """Cached similarity score between two documents' first pages.
+
+    Populated by the `find_duplicates` task (services/duplicates.py); the
+    duplicates UI reads straight from this table instead of recomputing
+    anything. doc_id_a is always the smaller id, so each pair is stored once.
+    """
+    __tablename__ = "document_duplicates"
+    __table_args__ = (UniqueConstraint("doc_id_a", "doc_id_b", name="uq_document_duplicates_pair"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    doc_id_a = Column(Integer, nullable=False, index=True)
+    doc_id_b = Column(Integer, nullable=False, index=True)
+    image_score = Column(Float, nullable=True)     # 0-100, perceptual-hash similarity of first-page thumbnails
+    text_score = Column(Float, nullable=True)       # 0-100, cosine similarity of text embeddings
+    combined_score = Column(Float, nullable=False, index=True)
+    computed_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
 class WatchedFolder(Base):

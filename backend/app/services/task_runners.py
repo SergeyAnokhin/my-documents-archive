@@ -12,7 +12,7 @@ from datetime import datetime
 from sqlalchemy import exists, func, select
 
 from ..database import SessionLocal
-from ..models import Document, Task
+from ..models import Document, DocumentDuplicate, Task
 
 from .task_runtime import (
     capture_finishes,
@@ -73,6 +73,8 @@ async def _run_task_bg(task_id: int, task_type: str, config: dict) -> None:
             await _cleanup_missing(task_id, config)
         elif task_type == "compress_images":
             await run_compress_images(task_id, config)
+        elif task_type == "find_duplicates":
+            await _find_duplicates(task_id, config)
         else:
             _log(task_id, f"Unknown task type: {task_type}", "error")
             _finish(task_id, "error")
@@ -532,6 +534,44 @@ async def _fix_quality(task_id: int, config: dict) -> None:
 
     _finish(task_id, "done", {"processed": processed, "errors": errors})
     _log(task_id, f"Done — {processed} document(s) processed, {errors} error(s)")
+
+
+async def _find_duplicates(task_id: int, config: dict) -> None:
+    """Detect near-duplicate documents by first-page image + text similarity.
+
+    Incremental by default: only documents without a stored image_phash are
+    hashed, then scored against every other document (see services/duplicates.py
+    for the scoring formula). config.force=True re-hashes and re-scores
+    everything from scratch.
+    """
+    from .duplicates import backfill_missing_hashes, compute_new_pairs
+
+    force = bool(config.get("force", False))
+    _log(task_id, "Starting: " + ("force re-scanning all documents" if force else "scanning for new/changed documents"))
+
+    db = SessionLocal()
+    try:
+        if force:
+            db.query(Document).filter(Document.is_deleted == False).update({"image_phash": None})
+            db.query(DocumentDuplicate).delete()
+            db.commit()
+
+        new_ids = backfill_missing_hashes(db)
+        total = len(new_ids)
+        _log(task_id, f"Hashed {total} document(s) needing a perceptual hash")
+        _set_progress(task_id, 0, max(total, 1))
+
+        if _is_stopped(task_id):
+            _log(task_id, "Stopped before scoring pairs")
+            return
+
+        stored = compute_new_pairs(db, new_ids)
+        _set_progress(task_id, max(total, 1), max(total, 1))
+    finally:
+        db.close()
+
+    _finish(task_id, "done", {"hashed": total, "pairs_stored": stored})
+    _log(task_id, f"Done — hashed {total} document(s), stored {stored} candidate pair(s)")
 
 
 async def _cleanup_missing(task_id: int, config: dict) -> None:

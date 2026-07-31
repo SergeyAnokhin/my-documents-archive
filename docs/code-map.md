@@ -22,6 +22,7 @@ Use this section to jump straight to the likely owner files for a task.
 | Model capability flags | `backend/app/services/provider_capabilities.py`, `backend/app/models.py` (`AIProvider.capabilities`), `frontend/src/components/admin/tabs/ai/ProviderSettingsPanel.tsx` |
 | Tasks panel / background jobs | `backend/app/routers/tasks.py`, `backend/app/services/task_runners.py`, `task_runtime.py`, `frontend/src/components/tasks/TasksPanel.tsx` |
 | Folder browser | `backend/app/routers/documents.py`, `backend/app/services/folder_tree.py`, `frontend/src/components/documents/FolderTreeView.tsx`, `frontend/src/pages/home/HomePageFolderResults.tsx` |
+| Duplicate detection | `backend/app/services/duplicates.py`, `backend/app/services/task_runners.py` (`_find_duplicates`), `backend/app/routers/documents.py` (`/duplicates`), `frontend/src/pages/home/HomePageDuplicatesResults.tsx`, `frontend/src/components/documents/DuplicatePairCard.tsx`. See [duplicates.md](duplicates.md) |
 | OCR Lab | `backend/app/routers/lab.py`, `backend/app/services/lab.py`, `frontend/src/pages/LabPage.tsx`, `frontend/src/pages/lab/` |
 | Backups / restore | `backend/app/routers/admin_backups.py`, `backend/app/services/db_backup.py`, `frontend/src/components/admin/tabs/BackupTab.tsx`, `backend/backup.py` |
 | Deployment / k8s | `deploy/`, `backend/Dockerfile`, `frontend/Dockerfile`, `.github/workflows/build.yml`, `docs/deployment.md` |
@@ -55,6 +56,7 @@ These are the common cross-file links that save unnecessary grep.
 - Task types or task status handling: also check `backend/app/services/task_runners.py`, `backend/app/services/task_runtime.py`, `frontend/src/components/tasks/taskConfig.ts`, and `frontend/src/components/tasks/CreateTaskModal.tsx`.
 - Lazy routing or cost estimates: also check `backend/app/services/indexing_plan.py`, `backend/app/routers/tasks.py` (`/index-plan`), and `docs/processing-map.md`.
 - Folder tree behavior: also check `backend/app/services/folder_tree.py`, `frontend/src/pages/home/HomePageFolderResults.tsx`, and `frontend/src/components/documents/FolderTreeView.tsx`.
+- Duplicate scoring or the `find_duplicates` task: also check `backend/app/services/embeddings.py` (`get_vectors`), `backend/app/models.py` (`Document.image_phash`, `DocumentDuplicate`), and [docs/duplicates.md](duplicates.md) for the max-not-average and threshold rationale.
 - Admin sync / cleanup semantics: also check `backend/app/services/storage.py`, `backend/app/services/embeddings.py`, and the hard-delete gotchas below.
 - AI provider settings: also check `backend/app/models.py`, `backend/app/services/provider_models.py`, `backend/app/services/arena_ratings.py`, and `frontend/src/components/admin/tabs/ai/`.
 - Vision eligibility: use `provider_capabilities.py`; do not add provider-type allowlists in UI or routers.
@@ -79,9 +81,9 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `main.py` | FastAPI app factory, CORS, startup hooks (incl. `recover_running_tasks()` — auto-resumes/stops orphaned `Task` rows left "running" by an unclean restart), thumbnail static mount |
 | `config.py` | All settings (pydantic-settings); `settings` singleton |
 | `database.py` | SQLAlchemy engine, `SessionLocal`, `get_db()`, `init_db()` |
-| `models.py` | ORM models. Processing provenance lives here: `Document.ocr_model`/`analysis_model`, classification fields, `AIProvider.capabilities`, `Task.config`/`result_summary` |
+| `models.py` | ORM models. Processing provenance lives here: `Document.ocr_model`/`analysis_model`, classification fields, `Document.image_phash`, `DocumentDuplicate` (cached pair scores), `AIProvider.capabilities`, `Task.config`/`result_summary` |
 | `schemas.py` | Pydantic request/response schemas for all endpoints |
-| `routers/documents.py` | CRUD — prefix `/api/documents`. `DELETE /{id}` hard-deletes (see gotchas). `/tags` and `/tree` must stay registered before `/{id}` |
+| `routers/documents.py` | CRUD — prefix `/api/documents`. `DELETE /{id}` hard-deletes (see gotchas) and also cleans up any `document_duplicates` rows referencing it. `/tags`, `/tree`, and `/duplicates` must stay registered before `/{id}` |
 | `services/folder_tree.py` | `build_folder_tree(db)` — groups documents by `filepath` directories into a nested `FolderTreeNode`. Powers `GET /api/documents/tree` |
 | `routers/upload.py` | File upload endpoint — prefix `/api/upload` |
 | `routers/search.py` | Search endpoints — prefix `/api/search`: fulltext/semantic/hybrid, `/embedded-ids`, `/quality-counts`, `/ask` (thin wrapper over `qa.py`) |
@@ -106,7 +108,8 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `services/ai_vision.py` | Vision calls and prompts. `load_document_pages()` stacks up to 3 PDF pages; `VISION_FULL_PROMPT` (legacy, classifies) vs `VISION_METADATA_PROMPT` (no classification) |
 | `services/lab.py` | Immediate (non-Batch) OCR, vision, text analysis, judge, and the destructive image transforms. See [lab-mode.md](lab-mode.md) |
 | `log_filters.py` | `SuppressNoisyPaths` logging filter (drops `/api/tasks` + `/api/health` from access log); referenced by `log_config.json` |
-| `services/embeddings.py` | sentence-transformers (multilingual MiniLM) + ChromaDB: `embed_document()`, `search_similar()`, `search_similar_scored()` (ids + cosine distance), `collection_count()`, `embedded_ids()`, `delete_document()` |
+| `services/embeddings.py` | sentence-transformers (multilingual MiniLM) + ChromaDB: `embed_document()`, `search_similar()`, `search_similar_scored()` (ids + cosine distance), `collection_count()`, `embedded_ids()`, `get_vectors()` (raw vectors by id, for pairwise cosine similarity — used by duplicate detection), `delete_document()` |
+| `services/duplicates.py` | Duplicate detection scoring: `compute_phash()`/`image_score()` (pHash Hamming similarity of first-page thumbnails), `text_score()` (cosine similarity of text embeddings), `combine_scores()` (max, not average — see [duplicates.md](duplicates.md)), `backfill_missing_hashes()`, `compute_new_pairs()` (writes `document_duplicates`) |
 | `services/pricing.py` | `estimate_cost(model, tokens_in, tokens_out)` — static per-token price table; returns 0.0 for unknown models |
 | `services/provider_models.py` | `fetch_models(provider_type, api_key, base_url)` — lists models from a provider's API |
 | `services/provider_capabilities.py` | Per-model text/vision/OCR/analysis/batch capability inference plus manual `extra_params.capabilities` overrides |
@@ -119,7 +122,7 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `routers/indexing.py` | Indexing control — prefix `/api/indexing`: single doc, batch, reclassify, status, suggest-type, dispatch-quality |
 | `routers/lab.py` | OCR Lab endpoints — prefix `/api/lab`: methods, worker-status, OCR, vision, text analysis, save, judge, and the destructive `*-transform` routes. See [lab-mode.md](lab-mode.md) |
 | `routers/tasks.py` | Task queue endpoints only — prefix `/api/tasks`: CRUD, candidate counts, run/stop/resume-batch/logs/batch-result. Runners live in `task_runners.py` |
-| `services/task_runners.py` | Task dispatcher + startup recovery. `_index_documents` orchestrates the lazy Mistral/local/Gemini routes and preserves classification; also owns the short maintenance runners |
+| `services/task_runners.py` | Task dispatcher + startup recovery. `_index_documents` orchestrates the lazy Mistral/local/Gemini routes and preserves classification; also owns the short maintenance runners, incl. `_find_duplicates` (see [duplicates.md](duplicates.md)) |
 | `services/image_compress.py` | `compress_images` runner: resize on-disk images past a long-side threshold; `count_compress_candidates()` feeds the create-form counter |
 | `services/task_runtime.py` | Shared runner helpers (`log_task`, `is_stopped`, `set_progress`, `finish`), each on its own short-lived session |
 | `services/batch_ocr.py` | Shared batch helpers only, no runner logic: `_scope_filter()` (re-OCR scope 1–4), `_needs_vision(doc)` (no text → vision; existing text → cheaper text-only), `GEMINI_BATCH_BASE`. See [batch-ocr.md](batch-ocr.md) |
@@ -188,6 +191,7 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `hooks/useImageEdit.ts` | Image transform state for DocumentViewer: fetch image info, preview/apply rotate-crop-deskew via the lab transform endpoints |
 | `hooks/useSearchHistory.ts` | Recent-queries history per mode (`search`/`ask`), persisted in localStorage (`docintell:search_history:*`, max configurable via `docintell:prefs:search_history_max`) |
 | `components/documents/imgSrc.ts` | `resolveImgSrc()`: prefer a transform-preview base64 image over the raw thumbnail/file URL |
+| `components/documents/DuplicatePairCard.tsx` (+`.css`) | One duplicate-pair card: two `DocumentCard`s side by side, `combined_score` badge (image/text breakdown in the tooltip), and a per-side quick-delete button (plain click arms a 3s hint, Ctrl/Cmd+click deletes immediately, no confirm dialog). See [duplicates.md](duplicates.md) |
 | `contexts/AdvancedModeContext.tsx` | Boolean context for "advanced user mode" — persisted in localStorage; enables OCR Tuning button and Tasks panel |
 | `components/tasks/TasksPanel.tsx` | Task management panel (advanced mode only) **orchestrator**: state, polling, drag-reorder; renders `TaskCard`/`CreateTaskModal`/`TaskLogsModal`/`BatchMonitorModal`/`TasksEmpty` |
 | `components/tasks/taskConfig.ts` | Task-type constants shared by the panel: labels, per-type config (limit/scope/provider/doc-URL), `formatDuration()` |
@@ -198,10 +202,11 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `components/tasks/TasksEmpty.tsx` | Empty state for the tasks grid |
 | `components/tasks/TasksPanel.css` | Styles for task cards, badges, progress bars, create form, logs modal |
 | `pages/HomePage.tsx` | Main page **orchestrator**: search/ask state, effects, keyboard shortcuts (`1`/`2`/`3`), layout; renders the four `home/` pieces. Owns `flatTreeDocs` (DFS) for prev/next in the folder browser — opening a tree doc re-fetches the full `Document`, since the tree payload omits text fields |
-| `pages/home/HomePageToolbar.tsx` | Result count, directory/category chips, quality filter + dispatch, sync/upload, view-mode toggle. `layoutMode` (flat/folders) is independent of `viewMode` (list/grid) |
+| `pages/home/HomePageToolbar.tsx` | Result count, directory/category chips, quality filter + dispatch, sync/upload, view-mode toggle (List/Grid/Folders/Duplicates). `layoutMode` (`flat`/`folders`/`duplicates`) is independent of `viewMode` (list/grid, only meaningful for `flat`) |
 | `pages/home/HomePageAIMode.tsx` | AI ask mode content: progress steps, `AIAnswer`, or the ask-mode hint |
 | `pages/home/HomePageResults.tsx` | Regular (flat) search results: loading skeleton, empty state, or the list/grid of `DocumentCard`s. Shown when `layoutMode === "flat"` |
 | `pages/home/HomePageFolderResults.tsx` | Folder-browse results: loading skeleton / empty state / `FolderTreeView`. Shown when `layoutMode === "folders"`; tree comes from `GET /api/documents/tree`, fetched once and refetched on `docintell:library-changed` |
+| `pages/home/HomePageDuplicatesResults.tsx` | Duplicates view: paginated `DuplicatePairCard` list sorted by score, "Scan for Duplicates" button (creates+runs a `find_duplicates` task directly, polls until done), "Load more". Shown when `layoutMode === "duplicates"`. See [duplicates.md](duplicates.md) |
 | `pages/LabPage.tsx` | OCR Lab screen (`/lab/:id`) **orchestrator**: layout + image toolbar wiring only. All state lives in the `pages/lab/` hooks below. See [lab-mode.md](lab-mode.md) |
 | `pages/lab/useLabExperiments.ts` | Lab's core state: document + provider catalogue, derived vision/text/premium provider lists, accumulated `LabResult`s, and the OCR/vision/text-analysis/save/judge handlers |
 | `pages/lab/useFloatingModal.ts` | Which result the floating full-text modal shows, plus its drag position |
@@ -325,6 +330,7 @@ The super-user screen is gated by Advanced Mode (no separate auth) — same trus
 | `batch_analysis_gemini` | Text-only analysis via Gemini Batch API; also the engine behind the two reclassify tasks (see `services/batch_analysis.py`) |
 | `cleanup_missing` | Soft-delete DB rows whose file no longer exists on disk |
 | `compress_images` | Resize on-disk images whose long side exceeds a threshold (`services/image_compress.py`) |
+| `find_duplicates` | Perceptual-hash + text-embedding similarity between documents' first pages, cached into `document_duplicates`; incremental by default, `force` re-scores everything (`services/duplicates.py`). See [duplicates.md](duplicates.md) |
 
 Tasks run as FastAPI `BackgroundTasks`, write logs to `task_logs` table, and support soft-stop via a `status="stopped"` flag. The two `batch_ocr_*` tasks are long-running pollers: they submit a remote batch job, then poll every `poll_interval` seconds until the provider finishes (up to 24–48 h).
 
@@ -350,3 +356,6 @@ their stored task rows and behavior are intentionally not migrated.
 - **Sync is now hard-delete**: `/api/admin/sync` `db.delete()`s missing/phantom docs (the old `is_deleted` soft-delete is migrated away — sync also purges any leftover `is_deleted=True` rows). It refuses to run (HTTP 503) if `check_library_accessible()` fails, so an unmounted NAS can't empty the library.
 - **User-initiated document delete is also hard-delete**: `DELETE /api/documents/{id}` removes the file on disk, `thumbnail_path`, the ChromaDB vector (`services/embeddings.py::delete_document`), and the row — not just `is_deleted=true`. Sync's own hard-delete path (missing/phantom files) does **not** clean up the embedding, so a doc removed by deleting its file outside the app (then swept by sync) can leave an orphan vector in Chroma; not an issue for the in-app Delete button.
 - **Log levels**: every `IndexingLog` row has `level` (`trace|debug|info|warning|error`). The `_log()` helpers default to `info`; pass `level=` to override. The Admin Log tab filters by minimum severity client-side.
+- **ChromaDB `get(..., include=["embeddings"])` returns a numpy array**, not a plain list. Never test it with `x or default` or bare `if x:` — `bool(numpy_array)` raises `ValueError: The truth value of an array with more than one element is ambiguous` for anything but a single scalar. Check `is None` instead (see `services/embeddings.py::get_vectors` and `tests/test_embeddings.py`). This is easy to reintroduce because it only fails once the collection actually has 2+ matching embeddings — a code path that looks fine against an empty dev collection.
+- **`python run.py` reload lag**: the backend dev server runs `uvicorn --reload` (`WatchFiles`), which takes a few seconds to kill the old worker and start a new one after any edit under `backend/`. If you trigger something through the live API (curl, a task run) right after editing, check the reload finished — look for `Started server process [pid]` after the matching `WatchFiles detected changes` line — before trusting the result; otherwise you're silently hitting the pre-edit code with no error to indicate it.
+- **`.claude/launch.json`'s `"frontend"` entry runs `npm run dev` from the repo root**, not `frontend/`. Root `npm run dev` is the `concurrently` orchestrator that launches backend + frontend + compute together (see `package.json`) — starting it while a dedicated `backend` preview is already running on port 8000 collides and can leave orphaned worker processes that don't show up under their expected PID. For an isolated frontend-only preview use the `"frontend-preview"` entry (port 3001, correct `cwd`) instead.

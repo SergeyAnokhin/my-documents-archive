@@ -74,6 +74,7 @@ export const en = {
   viewList: "List",
   viewGrid: "Grid",
   viewFolders: "Folders",
+  viewDuplicates: "Duplicates",
 
   // Document card
   noSummary: "Document not yet analyzed",
@@ -481,6 +482,7 @@ export const en = {
       fix_quality: "Fix Quality Gap",
       cleanup_missing: "Clean Up Missing",
       compress_images: "Compress Images",
+      find_duplicates: "Find Duplicates",
     },
     descriptions: {
       index_documents: "Lazy OCR and metadata analysis with a cost preview",
@@ -495,6 +497,7 @@ export const en = {
       fix_quality: "Process documents with a specific quality gap",
       cleanup_missing: "Remove DB entries for files that no longer exist on disk",
       compress_images: "Resize large image files on disk to save space and speed up processing",
+      find_duplicates: "Compare every document's first page and text to find likely duplicates",
     },
     detailedDescriptions: {
       index_documents: "Reuses existing OCR text and skips documents whose analysis is complete. Choose Mistral Batch, local OCR, or one-pass Gemini Batch. Gemini creates metadata but does not classify documents.",
@@ -509,6 +512,7 @@ export const en = {
       cleanup_missing: "Checks every record in the database and soft-deletes those whose files can no longer be found at their stored path on disk. Soft-deleted records are hidden from the UI but remain in the database. Run after manually removing files from the library folder to clear out 'ghost' entries.",
       compress_images: "Resizes JPEG, PNG, TIFF, and WebP image files on disk so the long side does not exceed the configured pixel limit. Files already within the limit are skipped. PDFs are not affected. File size and hash are updated in the database after each resize. Use this to reduce storage and speed up all subsequent AI processing on large scans.",
       fix_quality: "Processes only the documents that have a specific quality gap — missing OCR text, missing embedding, missing analysis, missing summary, missing tags, one-character tags, or unclassified category. Created automatically from the Quality filter in the toolbar. The candidate count shown here is the number of documents that will be fixed.",
+      find_duplicates: "Hashes each document's first-page thumbnail (perceptual hash, robust to different scan resolution/quality) and compares it against every other document, plus the existing text embeddings for a second similarity signal. The combined score per pair is the higher of the two — not an average, so a weak signal on one side never hides a strong match on the other. Shown in the Duplicates view. Incremental by default — only new documents are hashed and compared; enable 'Force full recompute' to re-score everything from scratch.",
     },
     progress: "{{current}} / {{total}}",
     result: "Result",
@@ -557,6 +561,17 @@ export const en = {
     indexPlanGeminiText: "{{count}} will go to Gemini as text",
     indexPlanGeminiVision: "{{count}} will go to Gemini with pages",
     indexPlanCost: "Estimated provider cost: ${{cost}}",
+  },
+
+  duplicates: {
+    empty: "No duplicates found",
+    emptyHint: "Run a scan to find documents with a similar first page or matching text",
+    scan: "Scan for Duplicates",
+    scanning: "Scanning…",
+    loadMore: "Load more",
+    deleteHint: "Ctrl+click to delete",
+    imageLabel: "Image",
+    textLabel: "Text",
   },
 
   searchHistory: {

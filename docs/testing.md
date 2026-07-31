@@ -74,3 +74,10 @@ response parsing (is the provider's response correctly turned into internal data
   monkeypatch `asyncio.sleep` to a no-op (see the `env` fixture in `test_batch_ocr.py`/
   `test_batch_analysis.py`). Forgetting this doesn't fail the test, it just makes it take
   ~30s for nothing — the single biggest cause of a slow full test run in this repo.
+- Any runner path that calls `_is_stopped(task_id)` (task_runtime.py) needs it monkeypatched
+  too, alongside `_log`/`_set_progress`/`_finish`: unlike those three, `is_stopped()` is not
+  test-session-aware — it opens its own `SessionLocal` and looks the task row up in whatever
+  DB the app is actually configured for. Against a test's in-memory engine that row doesn't
+  exist, so `is_stopped()` returns `True` and the runner silently no-ops (no exception, no
+  failed assertion pointing at the cause — see `test_duplicates.py`'s `_find_duplicates`
+  tests for the pattern: `monkeypatch.setattr(tasks_module, "_is_stopped", lambda task_id: False)`).

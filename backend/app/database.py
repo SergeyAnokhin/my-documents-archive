@@ -55,6 +55,7 @@ def _apply_migrations(eng) -> None:
             "ALTER TABLE documents ADD COLUMN ocr_model TEXT",
             "ALTER TABLE documents ADD COLUMN analysis_model TEXT",
             "ALTER TABLE documents ADD COLUMN title TEXT",
+            "ALTER TABLE documents ADD COLUMN image_phash TEXT",
             "ALTER TABLE indexing_log ADD COLUMN level TEXT DEFAULT 'info'",
         ]:
             try:

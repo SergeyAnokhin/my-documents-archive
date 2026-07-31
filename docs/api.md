@@ -9,6 +9,7 @@ Base URL: `http://localhost:8000`
 | GET | `/api/documents` | List documents. Params: `page`, `page_size`, `year`, `month`, `document_type`, `language`, `ocr_status` |
 | GET | `/api/documents/tags` | Distinct tags across the whole library (sorted `string[]`) — powers the tag-input autocomplete |
 | GET | `/api/documents/tree` | Full library folder structure (`FolderTreeNode`, recursive: `name`, `path`, `folders`, `documents`, `doc_count`, `total_count`) for the Explorer-style folder-browse view. `documents` uses the lighter `FolderTreeDoc` shape (omits `ocr_text`/`vision_description`) since every document in the library is returned in one response |
+| GET | `/api/documents/duplicates` | Candidate duplicate pairs, `combined_score` descending. Params: `min_score` (default 72), `limit`, `offset`. Reads only from the `document_duplicates` cache table populated by the `find_duplicates` task — see [`docs/duplicates.md`](duplicates.md) |
 | GET | `/api/documents/{id}` | Get single document |
 | DELETE | `/api/documents/{id}` | **Hard-deletes** the document: removes the source file from disk, its thumbnail, its ChromaDB embedding, and the DB row |
 | PATCH | `/api/documents/{id}/tags` | Replace tags (body: `string[]`) |

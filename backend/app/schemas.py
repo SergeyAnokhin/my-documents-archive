@@ -192,6 +192,24 @@ class FolderTreeNode(BaseModel):
 FolderTreeNode.model_rebuild()
 
 
+# ── Duplicate detection ──────────────────────────────────────────────────────
+
+class DuplicatePairOut(BaseModel):
+    id: int
+    doc_a: DocumentOut
+    doc_b: DocumentOut
+    image_score: Optional[float] = None
+    text_score: Optional[float] = None
+    combined_score: float
+
+    model_config = {"from_attributes": True}
+
+
+class DuplicatePairList(BaseModel):
+    items: List[DuplicatePairOut]
+    total: int
+
+
 class WatchedFolderCreate(BaseModel):
     path: str
 
