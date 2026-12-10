@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import { RefreshCw, RotateCcw, HardDriveDownload, Download, Upload } from "lucide-react";
+import { RefreshCw, RotateCcw, HardDriveDownload, Download, Upload, Trash2 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { useT } from "../../../i18n";
 import {
   listBackups, createBackup, restoreBackup, getBackupKeep, updateBackupKeep,
-  backupDownloadUrl, uploadBackup,
+  backupDownloadUrl, uploadBackup, deleteBackup,
 } from "../../../api/documents";
 import type { BackupInfo } from "../../../types";
 
@@ -22,6 +22,7 @@ export function BackupTab() {
   const [creating, setCreating] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
   const [keep, setKeep] = useState("2");
@@ -81,6 +82,20 @@ export function BackupTab() {
       flash(err instanceof Error ? err.message : t.error);
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleDelete = async (name: string) => {
+    if (!window.confirm(b.deleteConfirm.replace("{{name}}", name))) return;
+    setDeleting(name);
+    try {
+      await deleteBackup(name);
+      flash(b.deleted.replace("{{name}}", name));
+      load();
+    } catch (e: unknown) {
+      flash(e instanceof Error ? e.message : t.error);
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -166,6 +181,18 @@ export function BackupTab() {
                 >
                   {b.restore}
                 </Button>
+                {bk.name.includes(".uploaded-") && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Trash2 size={14} />}
+                    loading={deleting === bk.name}
+                    disabled={deleting !== null || restoring !== null}
+                    onClick={() => handleDelete(bk.name)}
+                  >
+                    {b.delete}
+                  </Button>
+                )}
               </div>
             </li>
           ))}

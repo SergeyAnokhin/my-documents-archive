@@ -85,6 +85,15 @@ Endpoints in [routers/admin_backups.py](../backend/app/routers/admin_backups.py)
 (see [api.md](api.md)); pinned by [test_db_backup.py](../backend/tests/test_db_backup.py).
 After a restore the user reloads the page.
 
+**Download / upload**: each row in the Backup tab has a **Download** button
+(`GET /backups/download`, saved as `docintell-<mtime>.db`), and **Upload backup**
+sends a DB file back (`POST /backups/upload`). An upload is validated and only
+**added to the list** as `docintell.db.backup.uploaded-<timestamp>` — it is never
+restored automatically (use **Restore** on it as usual), and the non-numeric
+suffix keeps it out of the rotation/pruning of both the sidecar and the app.
+Uploaded rows get an extra **Delete** button (`DELETE /backups`); numbered
+snapshots can't be deleted from the UI — the rotation owns them.
+
 ## Human-only steps
 
 All commands below are executed **once** on a machine with cluster access (`kubectl`).

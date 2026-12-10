@@ -94,9 +94,9 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `routers/admin_folders.py` | Watched-folder CRUD: list / add / remove / toggle |
 | `routers/admin_providers.py` | AI providers CRUD, model listing, arena ratings, and `/providers/export`+`/import` (full config **including API keys**). See [ai-usage.md](ai-usage.md) |
 | `routers/admin_settings.py` | App settings key-value get/upsert, plus custom type icons/names (`/type-icons`, `/type-names`, `/update-type-icons`) |
-| `routers/admin_backups.py` | DB backup list / create / restore + retention setting (advanced users) |
+| `routers/admin_backups.py` | DB backup list / create / download / upload / restore + retention setting (advanced users) |
 | `routers/admin_usage.py` | AI usage ledger (super-user screen): rows, summary, pivot, clear. See [ai-usage.md](ai-usage.md) |
-| `services/db_backup.py` | List/create/restore SQLite backups from the `backup.py` sidecar; restore = atomic swap + `.pre-restore` snapshot; `get_keep_count()` retention |
+| `services/db_backup.py` | List/create/restore SQLite backups from the `backup.py` sidecar; restore = atomic swap + `.pre-restore` snapshot; `get_keep_count()` retention; `resolve_backup()` = traversal-guarded lookup (download + restore); `import_backup()` = validate an uploaded DB and store it as `<prefix>.uploaded-<ts>` (listed, never restored/rotated); `delete_uploaded_backup()` removes only those |
 | `services/storage.py` | Hashing, MIME detection, library scan, uploads to `YYYY/MM/`. `SUPPORTED_EXTENSIONS`/`_MIME_TYPES` = the upload/sync allowlist; `infer_document_date()`; `check_library_accessible()` aborts sync when the disk is offline |
 | `services/thumbnails.py` | Generate JPEG thumbnails (Pillow + pdf2image) |
 | `services/ocr.py` | OCR extraction: local Tesseract or external worker. `extract_text()` → `(text, engine)`. PDFs try `pdf_extract` first, rasterize+OCR only if that fails |
@@ -182,7 +182,7 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `components/admin/tabs/ai/ProviderSettingsPanel.tsx` | Per-provider fine-tuning (Mistral image policy; temperature/max_tokens for chat) |
 | `components/admin/tabs/ai/ProviderSection.tsx` | Section wrapper: provider list + add form for one task type |
 | `components/admin/tabs/LogTab.tsx` | Recent indexing log entries with a minimum-severity filter (`trace`→`error`) over each row's `level` |
-| `components/admin/tabs/BackupTab.tsx` | DB backups list + restore + retention count (`backup_keep`, editable). **Advanced-mode-only** tab (gated in `AdminPanel.tsx`) |
+| `components/admin/tabs/BackupTab.tsx` | DB backups list + download + upload (adds to the list, no restore) + restore + retention count (`backup_keep`, editable). **Advanced-mode-only** tab (gated in `AdminPanel.tsx`) |
 | `components/admin/tabs/UsageTab.tsx` (+`.css`) | Super-user AI usage screen (**advanced-mode-only**): summary cards, bar charts, row×col×metric pivot, recent calls, clear. See [ai-usage.md](ai-usage.md) |
 | `public/icon.svg` | App icon — browser favicon (`index.html`) and header logo mark (`Header.tsx`) |
 | `components/ui/IndexingBadge.tsx` | Header badge showing pending OCR count (live polls `/api/indexing/status`) |

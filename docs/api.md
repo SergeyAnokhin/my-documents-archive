@@ -112,6 +112,9 @@ Response: `{items: SearchResult[], total, page, page_size, mode}` where `SearchR
 | GET | `/api/admin/log` | Recent log entries. Param: `limit` (default 100). Each entry has a `level` (`trace|debug|info|warning|error`); the Log tab filters client-side by minimum severity |
 | GET | `/api/admin/backups` | List DB backup snapshots `[{name, size, modified}]`, newest first. Surfaced in the advanced-mode Backup tab |
 | POST | `/api/admin/backups` | Create a snapshot now (same rotation as the sidecar). Returns `{created}` |
+| GET | `/api/admin/backups/download` | Download a snapshot as a file (`docintell-<mtime>.db`). Param: `name`; 400 on unknown/invalid name |
+| POST | `/api/admin/backups/upload` | Multipart `file` (a SQLite DB). Validated (SQLite header, `integrity_check`, has a `documents` table; 400 otherwise) and **added to the list** as `docintell.db.backup.uploaded-<UTC timestamp>` — **not restored**. Never rotated/pruned (non-numeric suffix). Returns `{created}` |
+| DELETE | `/api/admin/backups` | Delete an **uploaded** backup. Param: `name`; 400 for numbered snapshots (rotation-managed), unknown or invalid names. Returns `{deleted}` |
 | POST | `/api/admin/backups/restore` | Restore the DB from a snapshot. Body: `{name}`. Replaces the live DB (saves a `docintell.db.pre-restore` copy first); 400 on unknown/invalid name |
 | GET | `/api/admin/backups/keep` | Current retention count: `{keep, min, max}` (`AppSettings` row `backup_keep`, falling back to the `BACKUP_KEEP` env var) |
 | PATCH | `/api/admin/backups/keep` | Set how many newest snapshots to retain. Body: `{keep}`; 400 if outside `[min, max]` (1–30). Applies to both the sidecar and manual creation; snapshots past the new count are pruned on the next backup |

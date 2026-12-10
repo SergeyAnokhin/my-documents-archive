@@ -12,6 +12,7 @@ from ..services.db_backup import (
     KEEP_MAX,
     KEEP_MIN,
     create_backup,
+    delete_uploaded_backup,
     get_keep_count,
     import_backup,
     list_backups,
@@ -50,6 +51,15 @@ def post_upload_backup(file: UploadFile = File(...)):
     """Add an uploaded DB file to the backup list. Does NOT restore it."""
     try:
         return import_backup(file.file)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.delete("/backups")
+def delete_backup(name: str):
+    """Delete an uploaded backup (numbered snapshots are rotation-managed)."""
+    try:
+        return delete_uploaded_backup(name)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

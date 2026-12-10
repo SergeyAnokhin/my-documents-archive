@@ -179,6 +179,16 @@ def import_backup(stream: BinaryIO) -> dict:
     return {"created": name}
 
 
+def delete_uploaded_backup(name: str) -> dict:
+    """Delete an uploaded backup. Numbered snapshots are managed by the rotation
+    and cannot be deleted here."""
+    src = resolve_backup(name)
+    if not src.name.startswith(f"{PREFIX}.uploaded-"):
+        raise ValueError("Only uploaded backups can be deleted")
+    src.unlink()
+    return {"deleted": name}
+
+
 def restore_backup(name: str) -> dict:
     src = resolve_backup(name)
 
