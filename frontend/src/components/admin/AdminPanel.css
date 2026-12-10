@@ -239,3 +239,4 @@ select.admin-input { appearance: none; background-image: url("data:image/svg+xml
 }
 .backup-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .backup-name { font-weight: 500; word-break: break-all; }
+.backup-actions { display: flex; gap: var(--sp-2); flex-shrink: 0; }

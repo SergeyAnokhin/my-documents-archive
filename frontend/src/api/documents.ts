@@ -219,7 +219,12 @@ export const listBackups = () => api.get<BackupInfo[]>("/admin/backups");
 export const createBackup = () => api.post<{ created: string }>("/admin/backups");
 export const restoreBackup = (name: string) =>
   api.post<{ restored: string }>("/admin/backups/restore", { name });
-export const getBackupKeep = () => api.get<BackupKeepInfo>("/admin/backups/keep");
+export const backupDownloadUrl = (name: string) =>
+  `/api/admin/backups/download?name=${encodeURIComponent(name)}`;
+/** Adds the file to the backup list — does not restore it. */
+export const uploadBackup = (file: File) =>
+  api.upload<{ created: string }>("/admin/backups/upload", file);
+export const getBackupKeep =() => api.get<BackupKeepInfo>("/admin/backups/keep");
 export const updateBackupKeep = (keep: number) =>
   api.patch<{ keep: number }>("/admin/backups/keep", { keep });
 

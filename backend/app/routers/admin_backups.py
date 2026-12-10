@@ -1,11 +1,23 @@
-"""DB backup admin endpoints (advanced users): list + restore + retention setting."""
-from fastapi import APIRouter, Depends, HTTPException
+"""DB backup admin endpoints (advanced users): list + download + upload + restore + retention setting."""
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import AppSettings
 from ..schemas import BackupInfo, BackupKeepUpdate, RestoreRequest
-from ..services.db_backup import KEEP_MAX, KEEP_MIN, create_backup, get_keep_count, list_backups, restore_backup
+from ..services.db_backup import (
+    KEEP_MAX,
+    KEEP_MIN,
+    create_backup,
+    get_keep_count,
+    import_backup,
+    list_backups,
+    resolve_backup,
+    restore_backup,
+)
 
 router = APIRouter()
 
@@ -21,6 +33,25 @@ def post_create_backup(db: Session = Depends(get_db)):
         return create_backup(db)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get("/backups/download")
+def get_download_backup(name: str):
+    try:
+        path = resolve_backup(name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    stamp = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return FileResponse(path, media_type="application/octet-stream", filename=f"docintell-{stamp}.db")
+
+
+@router.post("/backups/upload")
+def post_upload_backup(file: UploadFile = File(...)):
+    """Add an uploaded DB file to the backup list. Does NOT restore it."""
+    try:
+        return import_backup(file.file)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/backups/restore")

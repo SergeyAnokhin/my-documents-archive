@@ -1,8 +1,11 @@
-import { useState, useEffect } from "react";
-import { RefreshCw, RotateCcw, HardDriveDownload } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { RefreshCw, RotateCcw, HardDriveDownload, Download, Upload } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { useT } from "../../../i18n";
-import { listBackups, createBackup, restoreBackup, getBackupKeep, updateBackupKeep } from "../../../api/documents";
+import {
+  listBackups, createBackup, restoreBackup, getBackupKeep, updateBackupKeep,
+  backupDownloadUrl, uploadBackup,
+} from "../../../api/documents";
 import type { BackupInfo } from "../../../types";
 
 function fmtSize(bytes: number): string {
@@ -18,6 +21,8 @@ export function BackupTab() {
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
   const [keep, setKeep] = useState("2");
   const [keepRange, setKeepRange] = useState({ min: 1, max: 30 });
@@ -60,6 +65,22 @@ export function BackupTab() {
       flash(e instanceof Error ? e.message : t.error);
     } finally {
       setSavingKeep(false);
+    }
+  };
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-selecting the same file
+    if (!file) return;
+    setUploading(true);
+    try {
+      const res = await uploadBackup(file);
+      flash(b.uploaded.replace("{{name}}", res.created));
+      load();
+    } catch (err: unknown) {
+      flash(err instanceof Error ? err.message : t.error);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -106,6 +127,10 @@ export function BackupTab() {
         <Button variant="primary" icon={<HardDriveDownload size={15} />} loading={creating} disabled={restoring !== null} onClick={handleCreate}>
           {b.create}
         </Button>
+        <Button variant="secondary" icon={<Upload size={15} />} loading={uploading} disabled={restoring !== null} onClick={() => fileInput.current?.click()}>
+          {b.upload}
+        </Button>
+        <input ref={fileInput} type="file" hidden onChange={handleUpload} />
       </div>
 
       {msg && <p className="admin-msg">{msg}</p>}
@@ -122,16 +147,26 @@ export function BackupTab() {
                   {new Date(bk.modified).toLocaleString()} · {fmtSize(bk.size)}
                 </span>
               </div>
-              <Button
-                variant="danger"
-                size="sm"
-                icon={<RotateCcw size={14} />}
-                loading={restoring === bk.name}
-                disabled={restoring !== null}
-                onClick={() => handleRestore(bk.name)}
-              >
-                {b.restore}
-              </Button>
+              <div className="backup-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Download size={14} />}
+                  onClick={() => { window.location.href = backupDownloadUrl(bk.name); }}
+                >
+                  {b.download}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  icon={<RotateCcw size={14} />}
+                  loading={restoring === bk.name}
+                  disabled={restoring !== null}
+                  onClick={() => handleRestore(bk.name)}
+                >
+                  {b.restore}
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
