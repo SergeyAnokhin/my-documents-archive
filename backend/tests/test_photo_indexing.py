@@ -36,6 +36,17 @@ def test_is_blank_photo(name, text, expected):
     assert is_blank_photo(_doc(name, text)) is expected
 
 
+RAW_REPLY_NO_TEXT = '{\n  "text": "",\n  "summary": "An outdoor view of a brick house.",\n  "tags": ["house"]\n}'
+RAW_REPLY_WITH_TEXT = '{"text": "Facture 2021", "summary": "An invoice", "tags": []}'
+
+
+def test_raw_model_reply_stored_as_ocr_text_still_counts_as_blank():
+    # An earlier run saved the whole Gemini JSON reply as OCR text for a photo; re-indexing must redo it.
+    assert is_blank_photo(_doc("house.png", RAW_REPLY_NO_TEXT)) is True
+    assert is_blank_photo(_doc("scan.png", RAW_REPLY_WITH_TEXT)) is False
+    assert is_blank_photo(_doc("notes.png", '{"not": "a model reply"}')) is False
+
+
 @pytest.fixture
 def session_factory(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'photos.db'}", connect_args={"check_same_thread": False})
@@ -80,6 +91,24 @@ def test_describe_photos_sends_only_blank_images_to_gemini_vision(session_factor
         assert garden.ocr_text is None and garden.ocr_status == "pending"   # cleared so the vision route is used
         assert db.get(Document, ids["scan.jpg"]).ocr_text == "Contrat de bail 2020"
         assert db.get(Document, ids["letter.pdf"]).ocr_text is None
+
+
+def test_reset_blank_photos_clears_placeholder_and_raw_reply_only(session_factory):
+    with session_factory() as db:
+        db.add_all([
+            _doc("a.png", RAW_REPLY_NO_TEXT),
+            _doc("b.jpg", "[изображение]"),
+            _doc("scan.jpg", "Contrat de bail 2020"),
+        ])
+        db.commit()
+        ids = {d.filename: d.id for d in db.query(Document).all()}
+
+    cleared = tasks_module._reset_blank_photos(list(ids.values()))
+
+    assert sorted(cleared) == sorted([ids["a.png"], ids["b.jpg"]])
+    with session_factory() as db:
+        assert db.get(Document, ids["a.png"]).ocr_text is None
+        assert db.get(Document, ids["scan.jpg"]).ocr_text == "Contrat de bail 2020"
 
 
 def test_describe_photos_is_a_noop_without_photos(session_factory, monkeypatch):

@@ -83,6 +83,7 @@ Analyze these document pages and return one JSON object with:
 "person_first_name": main person's first name, or null
 "person_last_name": main person's last name, or null
 "document_date": most significant date in YYYY-MM-DD format, or null
+If the image contains no readable text (a photograph, illustration or artwork), describe its visual content in "text" (subjects, scene, setting, notable elements) and derive the summary and tags from that description. Never leave "text" empty.
 Do not classify the document and do not return document_type fields.
 Return ONLY raw JSON."""
 

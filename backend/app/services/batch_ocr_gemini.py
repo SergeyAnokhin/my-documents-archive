@@ -467,9 +467,12 @@ async def run_batch_ocr_gemini(task_id: int, config: dict) -> None:
                         failed_count += 1
                     continue
 
-                # mode == "vision" — full transcription + analysis expected.
-                if parsed and isinstance(parsed, dict) and parsed.get("text"):
-                    doc.ocr_text = parsed["text"]
+                # mode == "vision" — full transcription + analysis expected. A photo has no text to
+                # transcribe: fall back to the model's description (summary) rather than treating
+                # the reply as unparseable and storing raw JSON as OCR text.
+                visual_text = (parsed.get("text") or parsed.get("summary")) if isinstance(parsed, dict) else None
+                if visual_text:
+                    doc.ocr_text = visual_text
                     doc.ocr_status = "done"
                     doc.ocr_model = f"{model} (batch)"
                     doc.summary = parsed.get("summary", "")

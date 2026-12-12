@@ -573,6 +573,34 @@ def test_gemini_vision_unparseable_response_falls_back_to_raw_ocr_only(env):
     assert doc.analysis_status == "pending"
 
 
+def test_gemini_vision_photo_with_empty_text_stores_description_not_raw_json(env):
+    # Doc:  docs/processing-map.md §Photos and HEIC
+    # Rule: a photo has no text to transcribe — when the vision reply has an empty "text"
+    #       the summary (visual description) becomes the OCR text and analysis completes,
+    #       instead of the raw JSON being saved and analysis left pending.
+    env.make_provider("gemini")
+    task_id = env.make_task("batch_ocr_gemini")
+    doc_id = env.add_doc(filename="garden.png", ocr_text=None)
+
+    payload = json.dumps({"text": "", "summary": "A brick house wall with a garden path.", "tags": ["house", "garden"]})
+    _run_gemini(env, task_id, {}, download_text=_gemini_result_line(str(doc_id), payload))
+
+    doc = env.get_doc(doc_id)
+    assert doc.ocr_text == "A brick house wall with a garden path."
+    assert doc.ocr_status == "done"
+    assert doc.summary == "A brick house wall with a garden path."
+    assert doc.tags == ["house", "garden"]
+    assert doc.analysis_status == "done"
+
+
+def test_metadata_vision_prompt_asks_for_photo_description():
+    # Doc:  docs/processing-map.md §Photos and HEIC
+    # Rule: the metadata-only vision prompt used by indexing tells the model to describe a
+    #       photo in "text" instead of returning it empty.
+    from app.services.ai_vision import VISION_METADATA_PROMPT
+    assert "photograph" in VISION_METADATA_PROMPT and "Never leave \"text\" empty" in VISION_METADATA_PROMPT
+
+
 def test_gemini_resume_job_id_skips_submission(env):
     # Doc:  docs/batch-ocr.md §Resume support
     # Rule: resume_batch_job_id skips document collection/upload/create — only

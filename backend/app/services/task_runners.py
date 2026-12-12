@@ -223,28 +223,34 @@ async def _extract_local_text(task_id: int, doc_ids: list[int]) -> bool:
         db.close()
 
 
-async def _describe_photos(
-    task_id: int, config: dict, doc_ids: list[int], common: dict,
-    gemini_provider_id, stage: str | None, resume_job_id,
-) -> bool:
-    """Send images with no readable text (photos) to Gemini vision for a visual description.
+def _reset_blank_photos(doc_ids: list[int]) -> list[int]:
+    """Clear the OCR text of images with no readable text and return their ids.
 
-    Mistral/local OCR leaves such images with an empty or placeholder text, so the text-only
-    analysis would only say "no text". Clearing the text makes the Gemini batch use its
-    image route, which returns a description, tags and summary instead.
+    Mistral/local OCR leaves a photo with an empty or placeholder text (or an earlier run
+    stored a raw model reply), so text-only analysis would only say "no text". With the text
+    cleared, the Gemini batch routes the image through vision instead, which returns a
+    description, tags and summary.
     """
     from .indexing_plan import is_blank_photo
 
     db = SessionLocal()
     try:
         photos = [d for d in db.query(Document).filter(Document.id.in_(doc_ids)).all() if is_blank_photo(d)]
-        photo_ids = [d.id for d in photos]
         for doc in photos:
             doc.ocr_text = None
             doc.ocr_status = "pending"
         db.commit()
+        return [d.id for d in photos]
     finally:
         db.close()
+
+
+async def _describe_photos(
+    task_id: int, config: dict, doc_ids: list[int], common: dict,
+    gemini_provider_id, stage: str | None, resume_job_id,
+) -> bool:
+    """Send images with no readable text (photos) to Gemini vision for a visual description."""
+    photo_ids = _reset_blank_photos(doc_ids)
     if not photo_ids:
         return True
 
@@ -292,6 +298,7 @@ async def _index_documents(task_id: int, config: dict) -> None:
     common = {"limit": limit, "poll_interval": int(config.get("poll_interval", 30))}
 
     if strategy == "gemini_complete":
+        _reset_blank_photos(doc_ids)  # earlier placeholder/raw-reply "text" must not hide a photo from vision
         config = _persist_pipeline_config(task_id, config, "gemini_complete")
         runner_config = {
             **common, "provider_id": gemini_provider_id, "doc_ids": doc_ids,

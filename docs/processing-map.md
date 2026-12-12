@@ -44,9 +44,15 @@ OCR stage ─► images with no readable text? ─► yes: clear OCR text, send 
 ```
 
 `is_blank_photo` is true for an image file whose OCR text, after removing image
-placeholders and whitespace, has fewer than 3 characters. The `gemini_complete`
-route already sends such images to vision. As elsewhere in indexing, the document
-type is unchanged; run `reclassify_unclassified` afterwards to assign `photo`.
+placeholders and whitespace, has fewer than 3 characters. A raw Gemini JSON reply
+that an earlier run saved as OCR text counts only by its `"text"` field, so those
+photos are redone. The `gemini_complete` route clears such text first
+(`_reset_blank_photos`) so the images go through vision. As elsewhere in indexing,
+the document type is unchanged; run `reclassify_unclassified` afterwards to assign `photo`.
+
+The metadata vision prompt (`VISION_METADATA_PROMPT`) asks the model to describe a
+photo in `"text"`. If it still returns an empty `"text"`, the Gemini Batch saver uses
+the summary as the OCR text (never the raw JSON) and completes analysis.
 
 HEIC/HEIF files are opened through `pillow-heif`, registered once when
 [`services/__init__.py`](../backend/app/services/__init__.py) is imported, so

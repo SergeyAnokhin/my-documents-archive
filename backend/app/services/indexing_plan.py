@@ -1,5 +1,6 @@
 """Lazy document-indexing plan and cost preview."""
 
+import json
 import re
 from pathlib import Path
 
@@ -23,11 +24,24 @@ _OCR_IMAGE_PLACEHOLDER = re.compile(r"\[изображение\]|!\[[^\]]*\]\([^
 _MIN_READABLE_CHARS = 3
 
 
+def _readable_ocr_text(text: str | None) -> str:
+    """OCR text, except that a raw Gemini JSON reply saved as OCR text counts only by its "text" field."""
+    stripped = (text or "").strip()
+    if stripped.startswith("{"):
+        try:
+            data = json.loads(stripped)
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and "summary" in data:
+            return str(data.get("text") or "")
+    return text or ""
+
+
 def is_blank_photo(doc: Document) -> bool:
     """True for an image file whose OCR produced no readable text (a photo, not a scan)."""
     if Path(doc.filepath).suffix.lower() not in IMAGE_SUFFIXES:
         return False
-    readable = "".join(_OCR_IMAGE_PLACEHOLDER.sub("", doc.ocr_text or "").split())
+    readable = "".join(_OCR_IMAGE_PLACEHOLDER.sub("", _readable_ocr_text(doc.ocr_text)).split())
     return len(readable) < _MIN_READABLE_CHARS
 
 
