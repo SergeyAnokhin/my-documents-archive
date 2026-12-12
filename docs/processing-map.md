@@ -29,6 +29,31 @@ TXT and DOCX are read locally. Existing PDF/image text is never replaced during
 normal indexing. AI image requests include up to the first three PDF pages.
 Embeddings are rebuilt locally after metadata is saved.
 
+## Photos and HEIC
+
+A photograph has no readable text: Mistral OCR returns only the placeholder
+`[изображение]` and local OCR returns nothing. Analysing that as text would give
+a useless "no text" summary, so the Mistral and local routes add a stage between
+OCR and metadata analysis (`_describe_photos` in `task_runners.py`, pipeline stage
+`gemini_photos`):
+
+```
+OCR stage ─► images with no readable text? ─► yes: clear OCR text, send image to Gemini vision
+             (indexing_plan.is_blank_photo)         → visual description + summary + tags
+                                              ─► Gemini text analysis (metadata only)
+```
+
+`is_blank_photo` is true for an image file whose OCR text, after removing image
+placeholders and whitespace, has fewer than 3 characters. The `gemini_complete`
+route already sends such images to vision. As elsewhere in indexing, the document
+type is unchanged; run `reclassify_unclassified` afterwards to assign `photo`.
+
+HEIC/HEIF files are opened through `pillow-heif`, registered once when
+[`services/__init__.py`](../backend/app/services/__init__.py) is imported, so
+thumbnails, OCR and vision all read them. Without that package they stay unreadable
+(no thumbnail, OCR error). Browsers cannot display the original HEIC; only the JPEG
+thumbnail is shown.
+
 ## File handling
 
 | File | Free path | Visual path |

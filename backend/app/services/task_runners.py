@@ -223,6 +223,42 @@ async def _extract_local_text(task_id: int, doc_ids: list[int]) -> bool:
         db.close()
 
 
+async def _describe_photos(
+    task_id: int, config: dict, doc_ids: list[int], common: dict,
+    gemini_provider_id, stage: str | None, resume_job_id,
+) -> bool:
+    """Send images with no readable text (photos) to Gemini vision for a visual description.
+
+    Mistral/local OCR leaves such images with an empty or placeholder text, so the text-only
+    analysis would only say "no text". Clearing the text makes the Gemini batch use its
+    image route, which returns a description, tags and summary instead.
+    """
+    from .indexing_plan import is_blank_photo
+
+    db = SessionLocal()
+    try:
+        photos = [d for d in db.query(Document).filter(Document.id.in_(doc_ids)).all() if is_blank_photo(d)]
+        photo_ids = [d.id for d in photos]
+        for doc in photos:
+            doc.ocr_text = None
+            doc.ocr_status = "pending"
+        db.commit()
+    finally:
+        db.close()
+    if not photo_ids:
+        return True
+
+    _log(task_id, f"📷 {len(photo_ids)} image(s) without readable text → Gemini vision description")
+    _persist_pipeline_config(task_id, config, "gemini_photos")
+    runner_config = {
+        **common, "provider_id": gemini_provider_id, "doc_ids": photo_ids,
+        "metadata_only": True,
+    }
+    if stage == "gemini_photos" and resume_job_id:
+        runner_config["resume_batch_job_id"] = resume_job_id
+    return await _captured_stage(task_id, run_batch_ocr_gemini, runner_config)
+
+
 async def _index_documents(task_id: int, config: dict) -> None:
     """Lazy pipeline: reuse text, fill metadata, and leave classification unchanged."""
     from .indexing_plan import build_index_plan
@@ -266,7 +302,7 @@ async def _index_documents(task_id: int, config: dict) -> None:
         if not await _captured_stage(task_id, run_batch_ocr_gemini, runner_config):
             return
     else:
-        if strategy == "mistral_gemini" and stage != "gemini_analysis":
+        if strategy == "mistral_gemini" and stage not in ("gemini_photos", "gemini_analysis"):
             native_ids = list(plan["native_text_ids"])
             visual_ids = list(plan["visual_ocr_ids"])
             if native_ids and not await _extract_local_text(task_id, native_ids):
@@ -280,11 +316,16 @@ async def _index_documents(task_id: int, config: dict) -> None:
                     runner_config["resume_batch_job_id"] = resume_job_id
                 if not await _captured_stage(task_id, run_batch_ocr_mistral, runner_config):
                     return
-        elif strategy == "local_gemini" and stage != "gemini_analysis":
+        elif strategy == "local_gemini" and stage not in ("gemini_photos", "gemini_analysis"):
             if not await _extract_local_text(
                 task_id, list(plan["native_text_ids"] + plan["visual_ocr_ids"])
             ):
                 return
+
+        if stage != "gemini_analysis" and not await _describe_photos(
+            task_id, config, doc_ids, common, gemini_provider_id, stage, resume_job_id,
+        ):
+            return
 
         config = _persist_pipeline_config(task_id, config, "gemini_analysis")
         analysis_config = {

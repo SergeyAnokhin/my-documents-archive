@@ -113,7 +113,8 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `services/pricing.py` | `estimate_cost(model, tokens_in, tokens_out)` — static per-token price table; returns 0.0 for unknown models |
 | `services/provider_models.py` | `fetch_models(provider_type, api_key, base_url)` — lists models from a provider's API |
 | `services/provider_capabilities.py` | Per-model text/vision/OCR/analysis/batch capability inference plus manual `extra_params.capabilities` overrides |
-| `services/indexing_plan.py` | Read-only lazy indexing preview: skips completed analysis, counts routing buckets, freezes candidate ids, and estimates Batch cost |
+| `services/indexing_plan.py` | Read-only lazy indexing preview: skips completed analysis, counts routing buckets, freezes candidate ids, and estimates Batch cost. Also `is_blank_photo()` (image with no readable OCR text) |
+| `services/__init__.py` | Registers HEIC/HEIF support in Pillow (`pillow-heif`) for every service that opens images |
 | `services/arena_ratings.py` | LM Arena leaderboard star ratings: `get_cached(db)` / `refresh_ratings(db)`; cached in DB, surfaced in the AI tab model picker |
 | `services/type_icon_suggestion.py` | LLM-assigned Lucide icons for custom types: `suggest_icons_for_types()` (conflict retry, max 5), `get_pending_custom_types()`. Persists AppSettings `custom_type_icons` |
 | `services/indexer.py` | Legacy/per-document pipeline: native text or OCR → thumbnail/vision → analysis → embedding. Owns the `_run_*` step helpers and `_apply_analysis_result`. Bulk lazy routing belongs in `indexing_plan.py` + `task_runners.py`, **not** here |
@@ -122,7 +123,7 @@ deploy/           Helm chart + ArgoCD Application for k3s deployment
 | `routers/indexing.py` | Indexing control — prefix `/api/indexing`: single doc, batch, reclassify, status, suggest-type, dispatch-quality |
 | `routers/lab.py` | OCR Lab endpoints — prefix `/api/lab`: methods, worker-status, OCR, vision, text analysis, save, judge, and the destructive `*-transform` routes. See [lab-mode.md](lab-mode.md) |
 | `routers/tasks.py` | Task queue endpoints only — prefix `/api/tasks`: CRUD, candidate counts, run/stop/resume-batch/logs/batch-result. Runners live in `task_runners.py` |
-| `services/task_runners.py` | Task dispatcher + startup recovery. `_index_documents` orchestrates the lazy Mistral/local/Gemini routes and preserves classification; also owns the short maintenance runners, incl. `_find_duplicates` (see [duplicates.md](duplicates.md)) |
+| `services/task_runners.py` | Task dispatcher + startup recovery. `_index_documents` orchestrates the lazy Mistral/local/Gemini routes and preserves classification (photos with no readable text go through the `_describe_photos` Gemini-vision stage, see [processing-map.md](processing-map.md)); also owns the short maintenance runners, incl. `_find_duplicates` (see [duplicates.md](duplicates.md)) |
 | `services/image_compress.py` | `compress_images` runner: resize on-disk images past a long-side threshold; `count_compress_candidates()` feeds the create-form counter |
 | `services/task_runtime.py` | Shared runner helpers (`log_task`, `is_stopped`, `set_progress`, `finish`), each on its own short-lived session |
 | `services/batch_ocr.py` | Shared batch helpers only, no runner logic: `_scope_filter()` (re-OCR scope 1–4), `_needs_vision(doc)` (no text → vision; existing text → cheaper text-only), `GEMINI_BATCH_BASE`. See [batch-ocr.md](batch-ocr.md) |

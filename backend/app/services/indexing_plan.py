@@ -1,5 +1,6 @@
 """Lazy document-indexing plan and cost preview."""
 
+import re
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -14,6 +15,20 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".heic", ".
 
 def _has_text(doc: Document) -> bool:
     return bool((doc.ocr_text or "").strip())
+
+
+# Mistral OCR returns only an image placeholder ("[изображение]" or a markdown image
+# link) for a picture with no readable text, i.e. a photograph.
+_OCR_IMAGE_PLACEHOLDER = re.compile(r"\[изображение\]|!\[[^\]]*\]\([^)]*\)")
+_MIN_READABLE_CHARS = 3
+
+
+def is_blank_photo(doc: Document) -> bool:
+    """True for an image file whose OCR produced no readable text (a photo, not a scan)."""
+    if Path(doc.filepath).suffix.lower() not in IMAGE_SUFFIXES:
+        return False
+    readable = "".join(_OCR_IMAGE_PLACEHOLDER.sub("", doc.ocr_text or "").split())
+    return len(readable) < _MIN_READABLE_CHARS
 
 
 def _estimated_pages(doc: Document) -> int:
